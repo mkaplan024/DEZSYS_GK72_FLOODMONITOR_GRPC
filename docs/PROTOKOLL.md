@@ -1,10 +1,17 @@
-# Protokoll DEZSYS GK7.2 - Flood Monitor gRPC
+# Protokoll GK7.2 – Flood Monitor mit gRPC
 
-## 1. Projekt einrichten
+Name: Mahir Kaplan
+Datum: 15.12.2026
+Repository: https://github.com/mkaplan024/DEZSYS_GK72_FLOODMONITOR_GRPC
+
+Die Aufgabe baut auf GK7.1 auf. Dort habe ich eine REST-Schnittstelle für einen Hochwasser-Monitor gemacht. Jetzt kommt eine gRPC-Schnittstelle dazu (Server in Java, Client in Python). REST bleibt weiter bestehen und beide verwenden dieselbe Logik und dieselben Daten.
+
+---
+
+## 1. Projekt vorbereiten
 
 ### 1.1 Neues Repository
-
-Als Ausgangspunkt habe ich mein Projekt aus GK7.1 (Flood Monitor REST) verwendet. Damit das alte Repository unverändert bleibt, habe ich es in einen neuen Ordner geklont und das Remote auf das neue Repository umgestellt:
+Ich habe auf GitHub das neue Repository `DEZSYS_GK72_FLOODMONITOR_GRPC` erstellt. Dann habe ich mein GK7.1-Projekt geklont und die Remote-URL auf das neue Repository geändert, damit ich nicht im alten Repo weiterarbeite.
 
 ```
 git clone https://github.com/mkaplan024/DEZSYS_GK71_FLOODMONITOR_REST.git DEZSYS_GK72_FLOODMONITOR_GRPC
@@ -13,113 +20,77 @@ git remote set-url origin https://github.com/mkaplan024/DEZSYS_GK72_FLOODMONITOR
 git push -u origin main
 ```
 
-Dadurch sind auch die Commits aus GK7.1 im neuen Repository sichtbar.
+Problem: Beim ersten Mal habe ich `git clone` ohne Ordnernamen gemacht. Dann kam `destination path already exists`, weil es den Ordner vom alten Projekt schon gab. Mit dem neuen Ordnernamen am Ende hat es funktioniert.
 
-Verwendet werden Java 17 (IntelliJ: Projekt-SDK und Gradle JVM) und Python 3.14.
+Problem 2: Ich habe den `git remote set-url` Befehl über mehrere Zeilen eingefügt. PowerShell hat dann die URL als eigenen Befehl gesehen. In einer Zeile hat es funktioniert.
 
-**Problem:** Beim ersten Versuch habe ich beim `git clone` den neuen Ordnernamen vergessen. Git wollte deshalb in den schon vorhandenen Ordner des alten Projekts klonen und hat abgebrochen.
+### 1.2 gRPC und Protobuf in Gradle
+In der `build.gradle` habe ich das Protobuf-Plugin und die gRPC-Bibliotheken eingetragen:
 
-### 1.2 gRPC und Protobuf einbinden
+| Was | Version | Wofür |
+|---|---|---|
+| `com.google.protobuf` (Plugin) | 0.9.4 | erzeugt Java-Code aus der proto-Datei |
+| protoc | 3.25.5 | Protobuf-Compiler |
+| grpc-protobuf, grpc-stub, grpc-netty-shaded | 1.68.1 | gRPC für Java |
+| annotations-api | 6.0.53 | wird vom generierten Code gebraucht |
+| grpc-inprocess, grpc-testing | 1.68.1 | nur für Tests |
 
-In `build.gradle` habe ich das Plugin `com.google.protobuf` (Version 0.9.4) und die gRPC-Abhängigkeiten eingebunden (gRPC 1.68.1, Protobuf 3.25.5):
-
-| Abhängigkeit | Wofür |
-|---|---|
-| grpc-protobuf, grpc-stub | gRPC-Bibliotheken für Java |
-| grpc-netty-shaded | HTTP/2-Transport |
-| annotations-api | wird vom erzeugten Code gebraucht |
-| grpc-inprocess, grpc-testing | für die Tests |
-
-Das Protobuf-Plugin lädt beim Bauen den Protobuf-Compiler `protoc` und das gRPC-Plugin automatisch herunter und erzeugt aus allen Dateien in `src/main/proto` Java-Code. Man muss also nie selbst `protoc` ausführen:
-
-```
-.\gradlew.bat clean build
-```
-
-Als erste Datei habe ich `src/main/proto/flood_monitor.proto` mit den beiden Enums `WarningLevel` und `StationStatus` angelegt. Die Enum-Werte haben ein Präfix (z. B. `WARNING_LEVEL_NORMAL`) und einen Wert `UNSPECIFIED = 0`, wie es in Protobuf üblich ist. Der erzeugte Code landet in `build/generated/source/proto/main/java` und wird nicht committet, weil er bei jedem Build neu erzeugt wird.
+Der Vorteil ist, dass man protoc nicht selber ausführen muss. Bei `.\gradlew.bat clean build` wird der Code automatisch erzeugt, und zwar in `build/generated/source/proto/main/`. Dieser Code kommt nicht ins Git, weil `build/` in der `.gitignore` steht.
 
 ![Automatisch erzeugte Klassen](screenshots/generierter-code.png)
 
 ### 1.3 gRPC-Server starten
-
-Spring Boot verwaltet weiterhin die Anwendung. Die Klasse `GrpcServer` startet beim Hochfahren (`@PostConstruct`) zusätzlich einen gRPC-Server und stoppt ihn beim Beenden (`@PreDestroy`). Der Port ist in `application.properties` einstellbar:
+Ich habe die Klasse `grpcserver/GrpcServer` gemacht. Sie startet den gRPC-Server zusammen mit Spring Boot (`@PostConstruct`) und stoppt ihn beim Beenden (`@PreDestroy`). Der Port steht in der `application.properties`:
 
 ```
 grpc.port=9090
 ```
 
-Die REST-Schnittstelle aus GK7.1 läuft parallel weiter auf Port 8080.
+In den Tests verwende ich `grpc.port=0`, dann nimmt er einen freien Port und es gibt keinen Konflikt, falls der Server schon läuft.
 
-Damit die Tests nicht mit einer laufenden Anwendung um Port 9090 streiten, verwenden sie `grpc.port=0`. Dann sucht sich der Server einen freien Port.
-
-```
-gRPC-Server laeuft auf Port 9090
-...
-Tomcat started on port 8080 (http)
-```
-
-**Problem:** Umlaute in `System.out.println` wurden in PowerShell falsch angezeigt („lõuft“). Deshalb schreibe ich in Konsolenausgaben „ae“ statt „ä“.
+Problem: Die Ausgabe „läuft“ wurde in PowerShell als „lõuft“ angezeigt (Umlaut-Problem). Ich habe es auf „laeuft“ geändert.
 
 ### 1.4 Python-Client vorbereiten
-
-Der Python-Client liegt im Ordner `client`. Benötigt werden die Pakete `grpcio` und `grpcio-tools` (`client/requirements.txt`):
-
-```
-python -m pip install -r client/requirements.txt
-```
-
-Das Skript `client/generate.bat` erzeugt aus derselben Datei `flood_monitor.proto` wie bei Java die Python-Dateien `flood_monitor_pb2.py` (Nachrichten und Enums) und `flood_monitor_pb2_grpc.py` (Stubs):
+Im Ordner `client` habe ich gemacht:
+- `requirements.txt` mit `grpcio` und `grpcio-tools`
+- `generate.bat`, die den Python-Code aus der proto-Datei erzeugt
 
 ```
-.\client\generate.bat
+cd client
+pip install -r requirements.txt
+.\generate.bat
 ```
 
-Die erzeugten Dateien stehen in der `.gitignore`, weil man sie jederzeit neu erzeugen kann. Test, ob Python die erzeugten Klassen lesen kann:
+Die erzeugten Dateien (`*_pb2.py`, `*_pb2_grpc.py`) stehen in der `.gitignore`, weil man sie jederzeit neu erzeugen kann.
 
-```
-python -c "import flood_monitor_pb2; print(flood_monitor_pb2.WARNING_LEVEL_CRITICAL)"
-3
-```
+Problem: Ich habe `GrpcServer.java` zuerst im falschen Ordner angelegt (`src/main/java/grpcserver`). Nach dem Verschieben in `com/example/floodmonitor/grpcserver` ist der gRPC-Server beim Start nicht mehr gestartet. Der Grund war, dass Gradle nur die Änderungen kompiliert hat und die verschobene Klasse gefehlt hat. Mit `.\gradlew.bat clean bootRun` hat es wieder funktioniert.
 
-**Problem:** Der gRPC-Server ist nach dem Verschieben der Klasse `GrpcServer` nicht mehr gestartet. Die Klasse lag zuerst im falschen Ordner (`src/main/java/grpcserver`). Nach dem Verschieben in `com.example.floodmonitor.grpcserver` musste ich prüfen, dass auch die `package`-Zeile stimmt, sonst findet Spring die Klasse nicht.
+---
 
-## 2. Simulation erweitern
+## 2. Simulation erweitern (Abos)
 
-### 2.1 Ziel
-Die bestehende Simulation aus GK7.1 soll neue Messungen nicht nur speichern, sondern auch an gRPC-Abonnenten weitergeben. Es wird kein zweiter Simulator gebaut, REST und gRPC verwenden dieselbe Simulation und denselben Speicher.
+Die Simulation aus GK7.1 soll neue Messungen jetzt auch an gRPC-Abonnenten schicken. Ich habe keinen zweiten Simulator gemacht, sondern die bestehende Simulation erweitert.
 
-### 2.2 Umsetzung
-Dafür wurden zwei neue Klassen im Paket `service` angelegt:
+Neue Klassen im Paket `service`:
+- `MeasurementSubscription`: ein Abo mit `stationId` und optional einer Warnstufe. Jedes Abo hat eine eigene Warteschlange (`ArrayBlockingQueue`) mit maximal 100 Messungen.
+- `SubscriptionManager`: verwaltet alle Abos in einer `CopyOnWriteArrayList`. Mit `publish()` wird eine neue Messung an alle passenden Abos gegeben.
 
-- `MeasurementSubscription`: ein einzelnes Abo mit `stationId` und optionaler `warningLevel` (null = alle Warnstufen). Jedes Abo hat eine eigene begrenzte Warteschlange (`ArrayBlockingQueue`, maximal 100 Messungen).
-- `SubscriptionManager`: verwaltet alle aktiven Abos in einer `CopyOnWriteArrayList`. Die Methode `publish()` gibt eine neue Messung an alle passenden Abos weiter.
+Im `SimulationService` wird nach `measurementRepository.save(measurement)` noch `subscriptionManager.publish(measurement)` aufgerufen.
 
-Im `SimulationService` wird direkt nach `measurementRepository.save(measurement)` zusätzlich `subscriptionManager.publish(measurement)` aufgerufen.
+Wichtige Entscheidungen:
+- Kein Replay: Ein Abo bekommt nur Messungen, die nach dem Anmelden kommen, keine alten.
+- Begrenzter Puffer: Wenn ein Client zu langsam liest und die 100 Plätze voll sind, wird ein Überlauf-Flag gesetzt und der Stream wird mit `RESOURCE_EXHAUSTED` beendet. So kann der Speicher nicht unendlich wachsen.
+- Threads: Die Simulation läuft in einem anderen Thread als die gRPC-Aufrufe. Deshalb verwende ich `CopyOnWriteArrayList` und `ArrayBlockingQueue`, die sind thread-sicher.
 
-### 2.3 Designentscheidungen
-- **Kein Replay:** Ein Abo bekommt nur Messungen, die nach seiner Registrierung veröffentlicht werden. Alte Messungen werden nicht nachgeschickt.
-- **Begrenzter Puffer:** Die Warteschlange hat maximal 100 Einträge. Wenn ein Client zu langsam liest und die Warteschlange voll ist, wird ein Überlauf-Flag gesetzt. Der Stream wird dann später mit `RESOURCE_EXHAUSTED` beendet, damit der Speicher nicht unbegrenzt wächst.
-- **Thread-Sicherheit:** Die Simulation läuft in einem eigenen Scheduler-Thread, während sich gRPC-Clients in anderen Threads an- und abmelden. Deshalb wird eine `CopyOnWriteArrayList` für die Abos und eine `ArrayBlockingQueue` pro Abo verwendet.
+Nach der Änderung liefen alle alten Tests weiter und die Simulation hat normal Messungen erzeugt.
 
-### 2.4 Test
-`.\gradlew.bat test` war erfolgreich, alle bestehenden REST-Tests laufen weiterhin. Beim Start mit `.\gradlew.bat bootRun` laufen gRPC-Server und Simulation wie vorher:
-
-```
-gRPC-Server laeuft auf Port 9090
-Neue Messung ST-001: Wasserstand=250.0 cm, Regen=0.0 mm/h, Durchfluss=625.0 m3/s, Akku=65 %, Status=ONLINE, Warnstufe=NORMAL
-Neue Messung ST-002: Wasserstand=300.0 cm, Regen=0.0 mm/h, Durchfluss=750.0 m3/s, Akku=69 %, Status=ONLINE, Warnstufe=NORMAL
-Neue Messung ST-003: Wasserstand=200.0 cm, Regen=0.0 mm/h, Durchfluss=500.0 m3/s, Akku=73 %, Status=ONLINE, Warnstufe=NORMAL
-```
-
-Ob die Abos die Messungen wirklich bekommen, kann erst mit dem Streaming in Punkt 5 geprüft werden.
+---
 
 ## 3. Warnstufen und Alarme
 
-### 3.1 Wiederverwendung der Logik aus GK7.1
-Die Warnstufen-Berechnung war schon im `StationService` aus GK7.1 vorhanden und erfüllt die Anforderungen. Sie wurde nicht verändert. REST und gRPC verwenden dieselben Methoden, dadurch gibt es keine doppelte Logik.
+Die Berechnung der Warnstufe war schon in GK7.1 im `StationService` und passt auch für diese Aufgabe. Ich musste nichts ändern. REST und gRPC verwenden dieselben Methoden.
 
-### 3.2 Regeln
-Die Warnstufe einer Messung wird in `calculateWarningLevel()` berechnet:
+Regeln (`calculateWarningLevel()`):
 
 | Bedingung | Warnstufe |
 |---|---|
@@ -128,7 +99,7 @@ Die Warnstufe einer Messung wird in `calculateWarningLevel()` berechnet:
 | Wasserstand >= Warn-Grenzwert | WARNING |
 | sonst | NORMAL |
 
-Die Grenzwerte sind inklusive: Ein Wasserstand von genau 450 cm bei ST-001 ergibt bereits WARNING.
+Die Grenzen zählen schon mit, also bei ST-001 ist genau 450 cm schon WARNING.
 
 | Station | Normal | Warnung ab | Kritisch ab |
 |---|---|---|---|
@@ -137,210 +108,334 @@ Die Grenzwerte sind inklusive: Ein Wasserstand von genau 450 cm bei ST-001 ergib
 | ST-003 Salzburg | 200 cm | 450 cm | 600 cm |
 | ST-004 Graz | 150 cm | 300 cm | 400 cm |
 
-### 3.3 Veraltete Messungen
-Die aktuelle (effektive) Warnstufe einer Station wird in `getCurrentWarningLevel()` bestimmt. Wenn die letzte Messung älter als 3 Simulationsintervalle ist (3 × 10 s = 30 s), gilt sie als veraltet und die Station bekommt die Warnstufe UNKNOWN.
+Veraltet: Wenn die letzte Messung älter als 3 Intervalle ist (3 x 10 s = 30 s), bekommt die Station UNKNOWN (`getCurrentWarningLevel()`).
 
-### 3.4 Alarme
-Ein Alarm ist die letzte Messung einer Station, deren effektive Warnstufe WARNING oder CRITICAL ist und die nicht veraltet ist (`getAlerts()`). Es kann nach Fluss und Warnstufe gefiltert werden.
+Alarm: Ein Alarm ist die letzte Messung einer Station, wenn die aktuelle Warnstufe WARNING oder CRITICAL ist und die Messung nicht veraltet ist (`getAlerts()`).
 
-### 3.5 Welche Warnstufe wo verwendet wird
-- Filter `warningLevel` bei Stationen und Alarmen: aktuelle effektive Warnstufe der Station (inkl. Veraltet-Regel)
-- Filter `warningLevel` bei Messungen und beim Abo: die Warnstufe, die beim Speichern der Messung berechnet wurde
+Beim Filter `warningLevel` von Stationen und Alarmen wird die aktuelle Warnstufe verwendet. Bei Messungen und beim Abo wird die Warnstufe verwendet, die beim Speichern der Messung berechnet wurde.
 
-### 3.6 Testbarkeit
-Für Tests wird keine steuerbare Uhr benötigt. Eine veraltete Messung kann im Test einfach mit einem alten Zeitstempel gespeichert werden (z.B. vor einer Stunde).
+---
 
 ## 4. gRPC-Vertrag (flood_monitor.proto)
 
-### 4.1 Aufbau
-Die Datei `src/main/proto/flood_monitor.proto` beschreibt die komplette gRPC-Schnittstelle:
+Die Datei `src/main/proto/flood_monitor.proto` beschreibt die ganze gRPC-Schnittstelle. Sie ist gleichzeitig die API-Dokumentation, weil dort alle Methoden, Felder und Einheiten mit Kommentaren stehen.
 
-- Enums `WarningLevel` und `StationStatus`
-- Daten-Messages `Location`, `Station`, `Measurement`
-- eigene Request- und Response-Messages für jede Methode
-- Service `FloodMonitorService` mit 6 Methoden
+| Methode | Art | Rückgabe |
+|---|---|---|
+| ListStations | unary | ListStationsResponse |
+| GetStation | unary | Station |
+| GetLatestMeasurement | unary | Measurement |
+| ListMeasurements | unary | ListMeasurementsResponse |
+| ListAlerts | unary | ListAlertsResponse |
+| SubscribeMeasurements | server streaming | stream Measurement |
 
-| Methode | Art | Request | Response |
-|---|---|---|---|
-| ListStations | unary | ListStationsRequest | ListStationsResponse |
-| GetStation | unary | GetStationRequest | Station |
-| GetLatestMeasurement | unary | GetLatestMeasurementRequest | Measurement |
-| ListMeasurements | unary | ListMeasurementsRequest | ListMeasurementsResponse |
-| ListAlerts | unary | ListAlertsRequest | ListAlertsResponse |
-| SubscribeMeasurements | server streaming | SubscribeMeasurementsRequest | stream Measurement |
+Konventionen, an die ich mich gehalten habe:
+- `proto3` und Paket mit Version: `floodmonitor.v1`
+- Feldnamen in snake_case (`station_id`), in Java wird daraus automatisch `getStationId()`
+- Enum-Werte mit Präfix (`WARNING_LEVEL_NORMAL`), weil Enum-Namen im ganzen Paket eindeutig sein müssen
+- Wert 0 ist immer `..._UNSPECIFIED` und heißt „nicht gesetzt“ bzw. bei Filtern „kein Filter“
+- Zeit als `google.protobuf.Timestamp`
+- Einheiten als Kommentar (cm, m3/s, mm/h, °C, %)
 
-Gradle erzeugt daraus beim Build automatisch die Java-Klassen, inklusive `FloodMonitorServiceGrpc` mit den Stubs und der Basisklasse für den Server. Für Python wird `client\generate.bat` neu ausgeführt.
+Presence: In proto3 ist ein normales `bool` einfach `false`, wenn es fehlt. Beim Filter `is_active` muss man aber unterscheiden können zwischen „nicht filtern“ und „nur inaktive“. Deshalb habe ich `optional bool is_active` verwendet, dann gibt es `hasIsActive()`. Genauso bei `optional int32 limit`: Wenn es fehlt, nehme ich 100, und wenn jemand 0 schickt, ist das ein Fehler. `from_time` und `to_time` sind Messages (Timestamp), die haben automatisch Presence.
 
-### 4.2 Konventionen
-- `syntax = "proto3"` und versioniertes Paket `floodmonitor.v1`
-- Feldnamen in snake_case (`station_id`). In Java wird daraus automatisch camelCase (`getStationId()`).
-- Enum-Werte haben den Enum-Namen als Präfix (`WARNING_LEVEL_NORMAL`), weil Enum-Werte in Protobuf im ganzen Paket eindeutig sein müssen.
+Test in Python:
+
+![Optional-Feld](screenshots/optional-feld.png)
+
+```
+is_active gesetzt: False
+is_active gesetzt: True Wert: False
+```
+
+Ich habe `from_time`/`to_time` statt `from`/`to` genommen, weil `from` in Python ein reserviertes Wort ist.
+
+---
+
 ## 5. gRPC-Server
 
-### 5.1 Mapper (GrpcMapper)
-Die Klasse `grpcserver/GrpcMapper` wandelt die Domain-Objekte aus dem Paket `model` in die generierten Protobuf-Objekte aus dem Paket `grpc` um. Dadurch bleiben die Domain-Klassen unabhängig von gRPC, und REST verwendet weiterhin die normalen Klassen.
+### 5.1 Mapper
+`grpcserver/GrpcMapper` wandelt die Klassen aus `model` in die generierten Protobuf-Klassen um und zurück:
+- `Instant` ↔ `Timestamp` (Sekunden und Nanosekunden)
+- `WarningLevel.NORMAL` ↔ `WARNING_LEVEL_NORMAL` usw.
+- `StationStatus.ONLINE` ↔ `STATION_STATUS_ONLINE` usw.
+- `null` → `..._UNSPECIFIED`, und bei Filtern `UNSPECIFIED` → `null` (kein Filter)
+- ein unbekannter Enum-Wert (`UNRECOGNIZED`) gibt INVALID_ARGUMENT
 
-| Domain (Java) | Protobuf |
-|---|---|
-| `Instant` | `google.protobuf.Timestamp` (Sekunden + Nanosekunden) |
-| `WarningLevel.NORMAL` | `WARNING_LEVEL_NORMAL` |
-| `WarningLevel.WARNING` | `WARNING_LEVEL_WARNING` |
-| `WarningLevel.CRITICAL` | `WARNING_LEVEL_CRITICAL` |
-| `WarningLevel.UNKNOWN` | `WARNING_LEVEL_UNKNOWN` |
-| `null` (kein Wert) | `..._UNSPECIFIED` |
-| `StationStatus.ONLINE` usw. | `STATION_STATUS_ONLINE` usw. |
+Kleines Problem: `Station`, `Measurement` usw. gibt es zweimal (in `model` und in `grpc`). Deshalb schreibe ich bei den model-Klassen den ganzen Paketnamen dazu.
 
-Bei Filtern vom Client wird `WARNING_LEVEL_UNSPECIFIED` zu `null`, also „kein Filter“. Ein unbekannter Enum-Wert (`UNRECOGNIZED`) führt zu `INVALID_ARGUMENT`.
-
-Problem: Die Klassen `Station`, `Measurement`, `Location`, `WarningLevel` und `StationStatus` gibt es sowohl in `model` als auch in `grpc`. Deshalb werden die Domain-Klassen im Mapper mit dem vollen Paketnamen geschrieben.
-
-### 5.2 Zentrales Fehler-Mapping (GrpcErrorMapper)
-Alle Fehler werden an einer Stelle in gRPC-Statuscodes umgewandelt:
+### 5.2 Fehler-Mapping
+Alle Fehler werden zentral in `grpcserver/GrpcErrorMapper` umgewandelt:
 
 | Exception | gRPC-Status |
+|---|---|
+| StationNotFoundException | NOT_FOUND |
+| IllegalArgumentException | INVALID_ARGUMENT |
+| StatusRuntimeException | bleibt so |
+| alles andere | INTERNAL („Interner Serverfehler“) |
 
-### 5.3 gRPC-Service (FloodMonitorGrpcService)
-Die Klasse `grpcserver/FloodMonitorGrpcService` erbt von der generierten Basisklasse `FloodMonitorServiceGrpc.FloodMonitorServiceImplBase`. Jede Methode macht dasselbe:
+Der Client bekommt nie einen Stacktrace. DEADLINE_EXCEEDED, CANCELLED und UNAVAILABLE kommen von gRPC selbst.
 
-1. Request lesen und prüfen
-2. dieselbe Methode im `StationService` aufrufen, die auch REST verwendet
-3. Ergebnis mit dem `GrpcMapper` umwandeln und mit `onNext()` + `onCompleted()` senden
-4. bei einer Exception genau einmal `onError()` mit dem Status vom `GrpcErrorMapper`
+### 5.3 Service
+`grpcserver/FloodMonitorGrpcService` erbt von der generierten Klasse `FloodMonitorServiceImplBase`. Jede Methode liest den Request, ruft den `StationService` auf (derselbe wie bei REST), wandelt das Ergebnis mit dem Mapper um und schickt es mit `onNext()` und `onCompleted()`. Bei einem Fehler wird genau einmal `onError()` aufgerufen.
 
-Presence wird so ausgewertet:
-- `hasIsActive()`: nur dann wird nach aktiv/inaktiv gefiltert
-- `hasLimit()`: nicht gesetzt ergibt 100 (gleich wie REST)
-- `hasFromTime()` / `hasToTime()`: nur dann wird der Zeitraum eingeschränkt
-- leerer String bei `river` und `WARNING_LEVEL_UNSPECIFIED` bedeuten „kein Filter“
-- fehlende `station_id` ergibt INVALID_ARGUMENT
+Unterschied zu REST: Wenn eine Station noch keine Messung hat, gibt REST `204 No Content`. Bei gRPC gibt es das nicht, deshalb kommt `NOT_FOUND`.
 
-Unterschied zu REST: Wenn eine Station noch keine Messung hat, liefert REST `204 No Content`. gRPC hat dafür keinen eigenen Status, deshalb kommt `NOT_FOUND` mit dem Text „Station ... hat noch keine Messung“.
+### 5.4 Streaming
+So funktioniert `SubscribeMeasurements`:
+1. Zuerst wird alles geprüft (station_id, Station existiert, Warnstufe). Bei einem Fehler kommt sofort `onError()` und es wird kein Abo angelegt.
+2. Dann wird das Abo beim `SubscriptionManager` angemeldet.
+3. Es wird ein Cancel-Handler gesetzt. Wenn der Client abbricht oder die Deadline abläuft, wird das Abo sofort abgemeldet.
+4. Ein eigener Thread holt alle 500 ms die Messungen aus der Warteschlange und schickt sie.
 
-Bei `ListAlerts` ist als Filter nur WARNING oder CRITICAL erlaubt, sonst INVALID_ARGUMENT.
-
-### 5.4 Server-Streaming (SubscribeMeasurements)
-Ablauf:
-1. **Zuerst prüfen**: `station_id` vorhanden, Station existiert, Warnstufe gültig. Bei einem Fehler kommt sofort `onError()` und es wird gar kein Abo angelegt.
-2. **Anmelden** beim `SubscriptionManager`. Ab jetzt landen neue Messungen in der eigenen Warteschlange (kein Replay alter Messungen).
-3. **Cancel-Handler** setzen: Wenn der Client abbricht oder seine Deadline abläuft, wird das Abo sofort abgemeldet.
-4. **Eigener Sende-Thread**: Er holt alle 500 ms Messungen aus der Warteschlange und sendet sie mit `onNext()`.
-
-Regeln, die damit eingehalten werden:
-- Nur der Sende-Thread benutzt den Observer, deshalb gibt es keine gleichzeitigen Aufrufe (serialisierter Zugriff).
+Dabei achte ich auf:
+- Nur der eine Thread verwendet den Observer, also gibt es keine gleichzeitigen Aufrufe.
 - Vor jedem `onNext()` wird `isCancelled()` geprüft.
-- Ist die Warteschlange übergelaufen (Client zu langsam), wird einmal `onError(RESOURCE_EXHAUSTED)` gesendet und die Schleife sofort verlassen. Danach wird nichts mehr gesendet.
-- `onCompleted()` wird beim Abo nie aufgerufen, weil der Stream endlos ist. Er endet nur durch Abbruch, Deadline, Fehler oder Herunterfahren des Servers. So gibt es nie `onCompleted()` und `onError()` zusammen.
-- Im `finally` wird das Abo in jedem Fall abgemeldet, damit keine toten Abos übrig bleiben.
+- Bei Überlauf kommt einmal `onError(RESOURCE_EXHAUSTED)` und danach wird nichts mehr geschickt.
+- `onCompleted()` gibt es beim Abo nicht, weil der Stream endlos ist. Er endet nur durch Abbruch, Deadline, Fehler oder Server-Stopp.
+- Im `finally` wird das Abo immer entfernt.
 
-### 5.5 Registrierung und Herunterfahren
-In `GrpcServer` wird der Service mit `.addService(floodMonitorGrpcService)` registriert. Beim Beenden wird zuerst `shutdown()` aufgerufen. Da laufende Streams nie von selbst enden, wird nach 3 Sekunden `shutdownNow()` aufgerufen, das alle offenen Aufrufe abbricht.
+Beim Beenden ruft `GrpcServer` zuerst `shutdown()` auf und nach 3 Sekunden `shutdownNow()`, weil die Streams sonst nie fertig werden.
 
-### 5.6 Problem: UNIMPLEMENTED
-Beim ersten Test kam dieser Fehler:
+### 5.5 Problem: UNIMPLEMENTED
+Beim ersten Test kam:
 
 ```
 status = StatusCode.UNIMPLEMENTED
 details = "Method not found: floodmonitor.v1.FloodMonitorService/ListStations"
 ```
 
-Ursache: Die neue Klasse `FloodMonitorGrpcService` war angelegt, aber `GrpcServer.java` war noch die alte Version ohne `.addService(...)`. Der Server lief also, kannte aber keine Methoden. Nach dem Ersetzen von `GrpcServer.java` und `.\gradlew.bat clean bootRun` hat es funktioniert.
-
-### 5.7 Test
-Schnelltest mit Python (der richtige Client folgt in Punkt 6):
+Ich hatte die neue Klasse `FloodMonitorGrpcService` gemacht, aber `GrpcServer.java` noch nicht ersetzt. Dort hat `.addService(...)` gefehlt, also hat der Server die Methoden nicht gekannt. Nach dem Ersetzen hat es funktioniert:
 
 ```
 ['ST-001', 'ST-002', 'ST-003', 'ST-004']
 ```
 
-Unbekannte Station:
+Und bei einer unbekannten Station:
 
 ```
 status = StatusCode.NOT_FOUND
 details = "Station ST-999 wurde nicht gefunden"
 ```
 
-## 6. Python-CLI-Client
+---
 
-### 6.1 Aufbau
-Der Client ist `client/flood_client.py`. Er verwendet den mit `generate.bat` erzeugten Python-Code und `argparse` für die Befehle:
+## 6. Python-Client
 
-| Befehl | gRPC-Methode | Stub |
+Der Client ist `client/flood_client.py`. Für die normalen Aufrufe verwende ich den blockierenden Stub, für das Abo den asynchronen Stub (`grpc.aio`).
+
+| Befehl | gRPC-Methode |
+|---|---|
+| `stations [--river] [--active true/false] [--level]` | ListStations |
+| `station ID` | GetStation |
+| `latest ID` | GetLatestMeasurement |
+| `history ID [--from] [--to] [--limit] [--level]` | ListMeasurements |
+| `alerts [--river] [--level]` | ListAlerts |
+| `subscribe ID [--level] [--count] [--dauer]` | SubscribeMeasurements |
+
+- Jeder normale Aufruf hat eine Deadline von 5 Sekunden.
+- Das Abo hat standardmäßig 120 Sekunden Deadline (`--dauer`).
+- Pro Aufruf gibt es einen Channel, der am Ende mit `with` geschlossen wird.
+- Abbrechen geht mit `--count` (nach N Messungen) oder mit Strg+C. Der Server läuft dabei weiter.
+- Fehler werden als kurze Meldung ausgegeben statt als Traceback.
+
+### Normale Aufrufe
+
+![Client unary](screenshots/client-unary.png)
+
+```
+> python flood_client.py stations
+ST-001  Wien Reichsbrücke         Donau    aktiv=ja   status=ONLINE
+ST-002  Linz                      Donau    aktiv=ja   status=ONLINE
+ST-003  Salzburg                  Salzach  aktiv=ja   status=ONLINE
+ST-004  Graz                      Mur      aktiv=nein status=OFFLINE
+
+> python flood_client.py stations --active false
+ST-004  Graz                      Mur      aktiv=nein status=OFFLINE
+
+> python flood_client.py station ST-001
+ID:         ST-001
+Name:       Wien Reichsbrücke
+Fluss:      Donau
+Ort:        48.229, 16.412
+Grenzwerte: normal 250.0 cm, Warnung ab 450.0 cm, kritisch ab 600.0 cm
+Aktiv:      ja
+Status:     ONLINE
+
+> python flood_client.py latest ST-001
+15.12.2026 13:26:27  ST-001  Wasserstand=295.3 cm  Regen=6.3 mm/h  Durchfluss=738.3 m3/s  Akku=67 %  Warnstufe=NORMAL
+
+> python flood_client.py history ST-001 --limit 3
+15.12.2026 13:26:37  ST-001  Wasserstand=298.8 cm  Regen=7.7 mm/h  Durchfluss=747.1 m3/s  Akku=66 %  Warnstufe=NORMAL
+15.12.2026 13:26:27  ST-001  Wasserstand=295.3 cm  Regen=6.3 mm/h  Durchfluss=738.3 m3/s  Akku=67 %  Warnstufe=NORMAL
+15.12.2026 13:26:17  ST-001  Wasserstand=291.3 cm  Regen=5.3 mm/h  Durchfluss=728.3 m3/s  Akku=67 %  Warnstufe=NORMAL
+
+> python flood_client.py alerts
+15.12.2026 13:39:37  ST-003  Wasserstand=570.1 cm  Regen=19.6 mm/h  Durchfluss=1425.3 m3/s  Akku=14 %  Warnstufe=WARNING
+```
+
+### Fehler
+
+![Client Fehler](screenshots/client-fehler.png)
+
+```
+> python flood_client.py station ST-999
+Nicht gefunden: Station ST-999 wurde nicht gefunden
+
+> python flood_client.py history ST-001 --limit 0
+Ungueltige Eingabe: limit muss mindestens 1 sein
+
+> python flood_client.py history ST-001 --from 2026-12-15T14:00:00 --to 2026-12-15T13:00:00
+Ungueltige Eingabe: Ungültiger Zeitraum: from darf nicht nach to liegen
+
+> python flood_client.py stations      (Server gestoppt)
+Fehler: Server nicht erreichbar. Laeuft der Server?
+```
+
+### Abo
+
+![Client Abo](screenshots/client-abo-client.png)
+
+```
+> python flood_client.py subscribe ST-001 --count 3
+Abo fuer ST-001 gestartet (max. 120 s, Abbrechen mit Strg+C)
+15.12.2026 13:30:16  ST-001  Wasserstand=454.2 cm  Regen=17.6 mm/h  Durchfluss=1135.5 m3/s  Akku=55 %  Warnstufe=WARNING
+15.12.2026 13:30:27  ST-001  Wasserstand=454.6 cm  Regen=14.8 mm/h  Durchfluss=1136.4 m3/s  Akku=55 %  Warnstufe=WARNING
+15.12.2026 13:30:37  ST-001  Wasserstand=456.3 cm  Regen=13.9 mm/h  Durchfluss=1140.7 m3/s  Akku=54 %  Warnstufe=WARNING
+3 Messungen empfangen, Abo vom Client beendet
+```
+
+Am Server sieht man, dass das Abo danach entfernt wird:
+
+![Server Abo](screenshots/client-abo-server.png)
+
+```
+Neues Abo fuer ST-001 (aktive Abos: 1)
+...
+Abo fuer ST-001 beendet (aktive Abos: 0)
+```
+
+Abo mit Filter:
+
+```
+> python flood_client.py subscribe ST-002 --level NORMAL --count 2
+Abo fuer ST-002 gestartet (max. 120 s, Abbrechen mit Strg+C)
+15.12.2026 13:37:17  ST-002  Wasserstand=426.1 cm  Regen=5.5 mm/h  Durchfluss=1065.4 m3/s  Akku=38 %  Warnstufe=NORMAL
+15.12.2026 13:37:27  ST-002  Wasserstand=426.5 cm  Regen=6.8 mm/h  Durchfluss=1066.3 m3/s  Akku=38 %  Warnstufe=NORMAL
+2 Messungen empfangen, Abo vom Client beendet
+```
+
+Filter ohne Treffer, dann läuft die Deadline ab:
+
+```
+> python flood_client.py subscribe ST-002 --level CRITICAL --dauer 15
+Abo fuer ST-002 gestartet (max. 15 s, Abbrechen mit Strg+C)
+Fehler: Zeitlimit (Deadline) abgelaufen
+```
+
+Abbruch mit Strg+C, der Server läuft weiter:
+
+```
+> python flood_client.py subscribe ST-003
+Abo fuer ST-003 gestartet (max. 120 s, Abbrechen mit Strg+C)
+15.12.2026 13:38:47  ST-003  Wasserstand=589.7 cm  Regen=21.7 mm/h  Durchfluss=1474.2 m3/s  Akku=17 %  Warnstufe=WARNING
+15.12.2026 13:38:57  ST-003  Wasserstand=587.1 cm  Regen=19.0 mm/h  Durchfluss=1467.7 m3/s  Akku=16 %  Warnstufe=WARNING
+
+Mit Strg+C beendet
+
+> python flood_client.py latest ST-003
+15.12.2026 13:39:06  ST-003  Wasserstand=581.4 cm  Regen=19.4 mm/h  Durchfluss=1453.5 m3/s  Akku=16 %  Warnstufe=WARNING
+```
+
+---
+
+## 7. Architektur
+
+REST und gRPC sind nur zwei Eingänge, die Logik und die Daten gibt es nur einmal.
+
+```
+Browser / Webclient                 Python-Client
+   | REST, Port 8080                   | gRPC, Port 9090
+StationController               FloodMonitorGrpcService (+ Mapper, ErrorMapper)
+        \                              /
+         ------> StationService <------
+                       |
+      StationRepository / MeasurementRepository
+                       ^
+               SimulationService --publish--> SubscriptionManager --> Abo-Queue --> Stream
+```
+
+| Teil | Wo |
+|---|---|
+| Domain | `model` |
+| Repository | `repository` |
+| Logik | `service` (StationService, SimulationService, SubscriptionManager) |
+| Vertrag | `src/main/proto/flood_monitor.proto` |
+| generierter Code | Paket `grpc` in `build/` (nicht im Git) |
+| Mapper | `grpcserver/GrpcMapper` |
+| gRPC-Service und Server | `grpcserver/FloodMonitorGrpcService`, `grpcserver/GrpcServer` |
+| Fehlerbehandlung | `grpcserver/GrpcErrorMapper` |
+| REST aus GK7.1 | `controller`, `exception`, `security` |
+| Client | `client/flood_client.py` |
+
+Datenmodell:
+- Station: id, name, river, location (latitude, longitude), normal-/warning-/criticalWaterLevel in cm, active, status, bei gRPC zusätzlich currentWarningLevel
+- Measurement: stationId, timestamp, waterLevel (cm), flowRate (m3/s), rainfall (mm/h), temperature (°C), batteryLevel (%), status, warningLevel
+
+### Vergleich REST und gRPC
+
+| | REST | gRPC |
 |---|---|---|
-| `stations [--river] [--active true/false] [--level]` | ListStations | blockierend |
-| `station ID` | GetStation | blockierend |
-| `latest ID` | GetLatestMeasurement | blockierend |
-| `history ID [--from] [--to] [--limit] [--level]` | ListMeasurements | blockierend |
-| `alerts [--river] [--level]` | ListAlerts | blockierend |
-| `subscribe ID [--level] [--count] [--dauer]` | SubscribeMeasurements | asynchron (`grpc.aio`) |
+| Vertrag | OpenAPI, aus dem Code erzeugt | proto-Datei, Code wird daraus erzeugt |
+| Format | JSON / XML (Text) | Protobuf (binär) |
+| Transport | HTTP/1.1 | HTTP/2 |
+| Live-Daten | nur durch ständiges Abfragen | Server-Streaming |
+| Fehler | HTTP-Status (400, 404, 204) | gRPC-Status (INVALID_ARGUMENT, NOT_FOUND) |
+| Browser | direkt aufrufbar | braucht einen gRPC-Client |
+| Absicherung | API-Key | hier keine (war optional) |
 
-Die Serveradresse kann mit `--server` geändert werden (Standard `localhost:9090`).
+Mein Eindruck: REST ist einfacher zum Ausprobieren, weil man es im Browser aufrufen kann. gRPC ist besser für Live-Daten, weil der Server die Messungen selbst schicken kann, und durch die proto-Datei passen Client und Server immer zusammen.
 
-### 6.2 Deadlines, Channels und Fehler
-- Jeder normale Aufruf hat eine Deadline von 5 Sekunden (`timeout=5`).
-- Das Abo hat eine Deadline von standardmäßig 120 Sekunden (`--dauer`), damit es nicht unendlich läuft.
-- Pro Programmaufruf wird
+---
 
 ## 8. Tests
 
-### 8.1 Aufbau
-Die gRPC-Tests sind in `src/test/java/com/example/floodmonitor/FloodMonitorGrpcTest.java`. Sie verwenden die generierten Stubs (blockierend und asynchron) und einen **In-Process-Server** (`InProcessServerBuilder`). Dieser läuft im selben Prozess ohne echten Netzwerk-Port, deshalb sind die Tests schnell und stören keinen laufenden Server.
+Die gRPC-Tests sind in `src/test/java/com/example/floodmonitor/FloodMonitorGrpcTest.java`. Sie verwenden die generierten Stubs und einen In-Process-Server, der ohne echten Port im selben Programm läuft.
 
-- Die Simulation ist ausgeschaltet (`simulation.enabled=false`), es gibt also keine zufälligen Daten.
-- Vor jedem Test werden alle Messungen gelöscht und feste Testmessungen gespeichert.
-- Als steuerbarer Simulator für das Streaming wird `subscriptionManager.publish()` direkt aufgerufen.
-- Eine steuerbare Uhr war nicht nötig: Für veraltete Messungen wird einfach ein Zeitstempel von vor einer Stunde verwendet.
-- Weil das Abo am Server in einem eigenen Thread angelegt wird, wartet der Test mit `waitFor()` kurz, bis das Abo wirklich registriert ist.
+- Simulation ist aus, die Testdaten speichere ich selbst.
+- Für das Streaming rufe ich `subscriptionManager.publish()` direkt auf, damit kann ich steuern, wann eine Messung kommt.
+- Eine steuerbare Uhr brauchte ich nicht, für veraltete Messungen nehme ich einfach einen Zeitstempel von vor einer Stunde.
 
-### 8.2 Getestete Fälle
+Getestet wird:
+- alle Stationen, vorhandene Station, unbekannte Station → NOT_FOUND
+- `is_active` weggelassen (4 Stationen) vs. `false` (nur ST-004)
+- neueste Messung, keine Messung → NOT_FOUND
+- Filter nach Zeitraum, from nach to → INVALID_ARGUMENT
+- Default-Limit 100, Limit 1000 erlaubt, 0 und 1001 → INVALID_ARGUMENT
+- leere Liste
+- Warnstufen an den Grenzen: 449.9 NORMAL, 450 WARNING, 599.9 WARNING, 600 CRITICAL
+- Alarme nur WARNING/CRITICAL, veraltete Messung ist kein Alarm
+- Abo bekommt mehrere Messungen, keine alten Messungen
+- andere Stationen und Warnstufen werden beim Abo ausgeschlossen
+- Abo wird nach Cancel entfernt, DEADLINE_EXCEEDED, Abo auf unbekannte Station → NOT_FOUND
+- Mapper behält Zeitstempel (auf die Nanosekunde) und Enums
 
-| Anforderung | Test |
-|---|---|
-| alle Stationen | `listStations_liefertAlleStationen` |
-| isActive weggelassen vs. false | `listStations_isActiveWeggelassenIstNichtFalse` |
-| vorhandene Station | `getStation_vorhandeneStation` |
-| unbekannte Station → NOT_FOUND | `getStation_unbekannteStationGibtNotFound` |
-| neueste Messung | `getLatestMeasurement_liefertNeuesteMessung` |
-| keine Messung → NOT_FOUND | `getLatestMeasurement_ohneMessungGibtNotFound` |
-| Filter nach Zeitraum | `listMeasurements_filtertNachZeitraum` |
-| from nach to → INVALID_ARGUMENT | `listMeasurements_fromNachToGibtInvalidArgument` |
-| Default-Limit 100, Grenzen 1-1000 | `listMeasurements_defaultLimitUndGrenzen` |
-| leere Liste | `listMeasurements_leereListe` |
-| NORMAL/WARNING/CRITICAL mit Grenzwerten (449.9 / 450 / 599.9 / 600) | `warnstufen_mitGrenzwerten` |
-| Alarme nur WARNING/CRITICAL, Filter | `listAlerts_nurWarningUndCritical` |
-| veraltete Messung ist kein Alarm | `listAlerts_veralteteMessungIstKeinAlarm` |
-| mehrere gestreamte Messungen | `subscribe_liefertMehrereNeueMessungen` |
-| kein Replay alter Messungen | `subscribe_keineAltenMessungen` |
-| andere Stationen/Warnstufen ausgeschlossen | `subscribe_andereStationenUndWarnstufenWerdenAusgeschlossen` |
-| Abo nach Cancel entfernt | `subscribe_aboWirdNachCancelEntfernt` |
-| DEADLINE_EXCEEDED, Abo danach entfernt | `subscribe_deadlineExceeded` |
-| Abo auf unbekannte Station → NOT_FOUND, kein Abo angelegt | `subscribe_unbekannteStationGibtNotFound` |
-| Mapping behält Zeitstempel (Nanosekunden) und Enums | `mapper_behaeltZeitstempelUndEnums` |
+Ergebnis: `.\gradlew.bat test` war erfolgreich, 14 REST-Tests aus GK7.1 und 20 neue gRPC-Tests.
 
-### 8.3 Ergebnis
-`.\gradlew.bat test` war erfolgreich: 14 REST-Tests aus GK7.1 und 20 neue gRPC-Tests, alle grün.
+---
 
 ## 9. Rückwärtskompatible Vertragsänderung
 
-### 9.1 Änderung
-In der Message `Station` wurde ein neues Feld hinzugefügt:
+Ich habe in `Station` ein neues Feld dazugegeben:
 
-```proto
+```
 WarningLevel current_warning_level = 10;
 ```
 
-Der Server füllt es mit der aktuellen effektiven Warnstufe der Station (`getCurrentWarningLevel()`, inkl. Veraltet-Regel).
+Das ist kompatibel, weil nur ein Feld mit einer neuen Nummer dazukommt und nichts geändert oder gelöscht wird. Alte Clients kennen Feld 10 nicht und ignorieren es. Neue Clients bekommen von einem alten Server einfach den Standardwert 0 (UNSPECIFIED).
 
-### 9.2 Warum das kompatibel ist
-- Es wurde nur ein Feld **hinzugefügt**, mit einer **neuen Feldnummer** (10).
-- Keine bestehende Feldnummer, kein Typ und kein Name wurde geändert oder gelöscht.
-- Alte Clients kennen Feld 10 nicht und überspringen es einfach.
-- Neue Clients, die mit einem alten Server sprechen, bekommen den Standardwert 0, also `WARNING_LEVEL_UNSPECIFIED`.
+Alter Client (Python-Code nicht neu erzeugt) mit neuem Server, funktioniert ohne Fehler:
 
-Nicht kompatibel wären zum Beispiel: eine Feldnummer ändern oder wiederverwenden, den Typ eines Feldes ändern oder ein Feld löschen, ohne die Nummer mit `reserved` zu sperren.
-
-### 9.3 Test
-
-**Alter Client (Python-Code noch nicht neu erzeugt) mit neuem Server:** funktioniert ohne Fehler, das neue Feld wird ignoriert.
 ```
 ST-001  Wien Reichsbrücke         Donau    aktiv=ja   status=ONLINE
 ST-002  Linz                      Donau    aktiv=ja   status=ONLINE
@@ -348,17 +443,39 @@ ST-003  Salzburg                  Salzach  aktiv=ja   status=ONLINE
 ST-004  Graz                      Mur      aktiv=nein status=OFFLINE
 ```
 
-**Neuer Client mit altem Server:** Das ist ungeplant passiert, weil `FloodMonitorGrpcService.java` noch nicht ersetzt war. Der Client stürzt nicht ab, er bekommt nur den Standardwert:
+Neuer Client mit altem Server. Das ist mir unabsichtlich passiert, weil ich `FloodMonitorGrpcService.java` noch nicht ersetzt hatte. Es gab aber keinen Fehler, nur den Standardwert:
+
 ```
 ST-001  Wien Reichsbrücke         Donau    aktiv=ja   status=ONLINE   warnstufe=UNSPECIFIED
-...
 ```
 
-**Neuer Client mit neuem Server:**
+Neuer Client mit neuem Server:
+
 ```
 ST-001  Wien Reichsbrücke         Donau    aktiv=ja   status=ONLINE   warnstufe=NORMAL
 ST-002  Linz                      Donau    aktiv=ja   status=ONLINE   warnstufe=NORMAL
 ST-003  Salzburg                  Salzach  aktiv=ja   status=ONLINE   warnstufe=NORMAL
 ST-004  Graz                      Mur      aktiv=nein status=OFFLINE  warnstufe=UNKNOWN
 ```
-ST-004 hat UNKNOWN, weil die Station offline ist und keine Messungen hat.
+
+Nicht kompatibel wäre: eine Feldnummer ändern oder wiederverwenden, den Typ ändern oder ein Feld löschen, ohne die Nummer mit `reserved` zu sperren.
+
+---
+
+## 10. Verwendung von KI
+
+Beispiele:
+- "Erstell mir die .md Datei"
+- "Ich habe Fehler im Code und komme nicht weiter"
+- "Ich verstehe nicht was hier von mir verlangt wird"
+- "Erstelle mir die README"
+
+---
+
+## 11. Reflexion
+
+Am Anfang war das Einrichten von gRPC in Gradle neu für mich, aber es war dann einfacher als gedacht, weil der Code automatisch erzeugt wird. Die meisten Probleme hatte ich nicht mit gRPC selbst, sondern mit Kleinigkeiten: Dateien im falschen Ordner, eine Datei, die ich vergessen habe zu ersetzen (UNIMPLEMENTED), und Gradle, das ohne `clean` alte Klassen verwendet hat. Daraus habe ich gelernt, bei komischen Fehlern zuerst zu prüfen, ob wirklich der neue Code läuft.
+
+Gut gefallen hat mir das Streaming, weil man live sieht, wie die Messungen ankommen, und mit Strg+C abbrechen kann, ohne dass der Server stoppt. Schwieriger zu verstehen waren die Regeln beim Streaming (nicht nach onError noch etwas senden, Abo nach Abbruch entfernen, begrenzter Puffer).
+
+Durch die Vertragsänderung habe ich verstanden, warum Feldnummern in Protobuf so wichtig sind. Ein alter Client funktioniert noch, wenn man nur neue Felder dazugibt.
