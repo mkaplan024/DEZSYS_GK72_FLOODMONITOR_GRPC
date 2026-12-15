@@ -20,16 +20,18 @@ public class SimulationService {
     private final StationRepository stationRepository;
     private final MeasurementRepository measurementRepository;
     private final StationService stationService;
+    private final SubscriptionManager subscriptionManager;
     private final Random random = new Random();
 
     @Value("${simulation.enabled:true}")
     private boolean enabled;
 
     public SimulationService(StationRepository stationRepository, MeasurementRepository measurementRepository,
-                             StationService stationService) {
+                             StationService stationService, SubscriptionManager subscriptionManager) {
         this.stationRepository = stationRepository;
         this.measurementRepository = measurementRepository;
         this.stationService = stationService;
+        this.subscriptionManager = subscriptionManager;
     }
 
     // wird automatisch alle "simulation.interval" Millisekunden aufgerufen
@@ -48,6 +50,9 @@ public class SimulationService {
             Measurement previous = measurementRepository.findLatest(station.getId());
             Measurement measurement = createMeasurement(station, previous);
             measurementRepository.save(measurement);
+
+            // neue Messung an alle gRPC-Abos weitergeben
+            subscriptionManager.publish(measurement);
 
             System.out.println("Neue Messung " + station.getId()
                     + ": Wasserstand=" + measurement.getWaterLevel()

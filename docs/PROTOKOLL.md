@@ -82,3 +82,33 @@ python -c "import flood_monitor_pb2; print(flood_monitor_pb2.WARNING_LEVEL_CRITI
 ```
 
 **Problem:** Der gRPC-Server ist nach dem Verschieben der Klasse `GrpcServer` nicht mehr gestartet. Die Klasse lag zuerst im falschen Ordner (`src/main/java/grpcserver`). Nach dem Verschieben in `com.example.floodmonitor.grpcserver` musste ich prüfen, dass auch die `package`-Zeile stimmt, sonst findet Spring die Klasse nicht.
+
+## 2. Simulation erweitern
+
+### 2.1 Ziel
+Die bestehende Simulation aus GK7.1 soll neue Messungen nicht nur speichern, sondern auch an gRPC-Abonnenten weitergeben. Es wird kein zweiter Simulator gebaut, REST und gRPC verwenden dieselbe Simulation und denselben Speicher.
+
+### 2.2 Umsetzung
+Dafür wurden zwei neue Klassen im Paket `service` angelegt:
+
+- `MeasurementSubscription`: ein einzelnes Abo mit `stationId` und optionaler `warningLevel` (null = alle Warnstufen). Jedes Abo hat eine eigene begrenzte Warteschlange (`ArrayBlockingQueue`, maximal 100 Messungen).
+- `SubscriptionManager`: verwaltet alle aktiven Abos in einer `CopyOnWriteArrayList`. Die Methode `publish()` gibt eine neue Messung an alle passenden Abos weiter.
+
+Im `SimulationService` wird direkt nach `measurementRepository.save(measurement)` zusätzlich `subscriptionManager.publish(measurement)` aufgerufen.
+
+### 2.3 Designentscheidungen
+- **Kein Replay:** Ein Abo bekommt nur Messungen, die nach seiner Registrierung veröffentlicht werden. Alte Messungen werden nicht nachgeschickt.
+- **Begrenzter Puffer:** Die Warteschlange hat maximal 100 Einträge. Wenn ein Client zu langsam liest und die Warteschlange voll ist, wird ein Überlauf-Flag gesetzt. Der Stream wird dann später mit `RESOURCE_EXHAUSTED` beendet, damit der Speicher nicht unbegrenzt wächst.
+- **Thread-Sicherheit:** Die Simulation läuft in einem eigenen Scheduler-Thread, während sich gRPC-Clients in anderen Threads an- und abmelden. Deshalb wird eine `CopyOnWriteArrayList` für die Abos und eine `ArrayBlockingQueue` pro Abo verwendet.
+
+### 2.4 Test
+`.\gradlew.bat test` war erfolgreich, alle bestehenden REST-Tests laufen weiterhin. Beim Start mit `.\gradlew.bat bootRun` laufen gRPC-Server und Simulation wie vorher:
+
+```
+gRPC-Server laeuft auf Port 9090
+Neue Messung ST-001: Wasserstand=250.0 cm, Regen=0.0 mm/h, Durchfluss=625.0 m3/s, Akku=65 %, Status=ONLINE, Warnstufe=NORMAL
+Neue Messung ST-002: Wasserstand=300.0 cm, Regen=0.0 mm/h, Durchfluss=750.0 m3/s, Akku=69 %, Status=ONLINE, Warnstufe=NORMAL
+Neue Messung ST-003: Wasserstand=200.0 cm, Regen=0.0 mm/h, Durchfluss=500.0 m3/s, Akku=73 %, Status=ONLINE, Warnstufe=NORMAL
+```
+
+Ob die Abos die Messungen wirklich bekommen, kann erst mit dem Streaming in Punkt 5 geprüft werden.
