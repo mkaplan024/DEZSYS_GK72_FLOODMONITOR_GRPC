@@ -149,3 +149,30 @@ Ein Alarm ist die letzte Messung einer Station, deren effektive Warnstufe WARNIN
 
 ### 3.6 Testbarkeit
 Für Tests wird keine steuerbare Uhr benötigt. Eine veraltete Messung kann im Test einfach mit einem alten Zeitstempel gespeichert werden (z.B. vor einer Stunde).
+
+## 4. gRPC-Vertrag (flood_monitor.proto)
+
+### 4.1 Aufbau
+Die Datei `src/main/proto/flood_monitor.proto` beschreibt die komplette gRPC-Schnittstelle:
+
+- Enums `WarningLevel` und `StationStatus`
+- Daten-Messages `Location`, `Station`, `Measurement`
+- eigene Request- und Response-Messages für jede Methode
+- Service `FloodMonitorService` mit 6 Methoden
+
+| Methode | Art | Request | Response |
+|---|---|---|---|
+| ListStations | unary | ListStationsRequest | ListStationsResponse |
+| GetStation | unary | GetStationRequest | Station |
+| GetLatestMeasurement | unary | GetLatestMeasurementRequest | Measurement |
+| ListMeasurements | unary | ListMeasurementsRequest | ListMeasurementsResponse |
+| ListAlerts | unary | ListAlertsRequest | ListAlertsResponse |
+| SubscribeMeasurements | server streaming | SubscribeMeasurementsRequest | stream Measurement |
+
+Gradle erzeugt daraus beim Build automatisch die Java-Klassen, inklusive `FloodMonitorServiceGrpc` mit den Stubs und der Basisklasse für den Server. Für Python wird `client\generate.bat` neu ausgeführt.
+
+### 4.2 Konventionen
+- `syntax = "proto3"` und versioniertes Paket `floodmonitor.v1`
+- Feldnamen in snake_case (`station_id`). In Java wird daraus automatisch camelCase (`getStationId()`).
+- Enum-Werte haben den Enum-Namen als Präfix (`WARNING_LEVEL_NORMAL`), weil Enum-Werte in Protobuf im ganzen Paket eindeutig sein müssen.
+-
