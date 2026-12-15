@@ -23,7 +23,7 @@ public class GrpcServer {
         server = ServerBuilder.forPort(port)
                 .build()
                 .start();
-        System.out.println("gRPC-Server läuft auf Port " + server.getPort());
+        System.out.println("gRPC-Server laeuft auf Port " + server.getPort());
     }
 
     @PreDestroy

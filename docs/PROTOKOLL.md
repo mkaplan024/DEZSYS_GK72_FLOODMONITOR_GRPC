@@ -39,3 +39,23 @@ Das Protobuf-Plugin lädt beim Bauen den Protobuf-Compiler `protoc` und das gRPC
 Als erste Datei habe ich `src/main/proto/flood_monitor.proto` mit den beiden Enums `WarningLevel` und `StationStatus` angelegt. Die Enum-Werte haben ein Präfix (z. B. `WARNING_LEVEL_NORMAL`) und einen Wert `UNSPECIFIED = 0`, wie es in Protobuf üblich ist. Der erzeugte Code landet in `build/generated/source/proto/main/java` und wird nicht committet, weil er bei jedem Build neu erzeugt wird.
 
 ![Automatisch erzeugte Klassen](screenshots/generierter-code.png)
+
+### 1.3 gRPC-Server starten
+
+Spring Boot verwaltet weiterhin die Anwendung. Die Klasse `GrpcServer` startet beim Hochfahren (`@PostConstruct`) zusätzlich einen gRPC-Server und stoppt ihn beim Beenden (`@PreDestroy`). Der Port ist in `application.properties` einstellbar:
+
+```
+grpc.port=9090
+```
+
+Die REST-Schnittstelle aus GK7.1 läuft parallel weiter auf Port 8080.
+
+Damit die Tests nicht mit einer laufenden Anwendung um Port 9090 streiten, verwenden sie `grpc.port=0`. Dann sucht sich der Server einen freien Port.
+
+```
+gRPC-Server laeuft auf Port 9090
+...
+Tomcat started on port 8080 (http)
+```
+
+**Problem:** Umlaute in `System.out.println` wurden in PowerShell falsch angezeigt („lõuft“). Deshalb schreibe ich in Konsolenausgaben „ae“ statt „ä“.
