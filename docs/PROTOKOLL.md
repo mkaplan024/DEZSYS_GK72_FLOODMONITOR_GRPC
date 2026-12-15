@@ -175,4 +175,27 @@ Gradle erzeugt daraus beim Build automatisch die Java-Klassen, inklusive `FloodM
 - `syntax = "proto3"` und versioniertes Paket `floodmonitor.v1`
 - Feldnamen in snake_case (`station_id`). In Java wird daraus automatisch camelCase (`getStationId()`).
 - Enum-Werte haben den Enum-Namen als Präfix (`WARNING_LEVEL_NORMAL`), weil Enum-Werte in Protobuf im ganzen Paket eindeutig sein müssen.
+## 5. gRPC-Server
+
+### 5.1 Mapper (GrpcMapper)
+Die Klasse `grpcserver/GrpcMapper` wandelt die Domain-Objekte aus dem Paket `model` in die generierten Protobuf-Objekte aus dem Paket `grpc` um. Dadurch bleiben die Domain-Klassen unabhängig von gRPC, und REST verwendet weiterhin die normalen Klassen.
+
+| Domain (Java) | Protobuf |
+|---|---|
+| `Instant` | `google.protobuf.Timestamp` (Sekunden + Nanosekunden) |
+| `WarningLevel.NORMAL` | `WARNING_LEVEL_NORMAL` |
+| `WarningLevel.WARNING` | `WARNING_LEVEL_WARNING` |
+| `WarningLevel.CRITICAL` | `WARNING_LEVEL_CRITICAL` |
+| `WarningLevel.UNKNOWN` | `WARNING_LEVEL_UNKNOWN` |
+| `null` (kein Wert) | `..._UNSPECIFIED` |
+| `StationStatus.ONLINE` usw. | `STATION_STATUS_ONLINE` usw. |
+
+Bei Filtern vom Client wird `WARNING_LEVEL_UNSPECIFIED` zu `null`, also „kein Filter“. Ein unbekannter Enum-Wert (`UNRECOGNIZED`) führt zu `INVALID_ARGUMENT`.
+
+Problem: Die Klassen `Station`, `Measurement`, `Location`, `WarningLevel` und `StationStatus` gibt es sowohl in `model` als auch in `grpc`. Deshalb werden die Domain-Klassen im Mapper mit dem vollen Paketnamen geschrieben.
+
+### 5.2 Zentrales Fehler-Mapping (GrpcErrorMapper)
+Alle Fehler werden an einer Stelle in gRPC-Statuscodes umgewandelt:
+
+| Exception | gRPC-Status |
 -
