@@ -112,3 +112,40 @@ Neue Messung ST-003: Wasserstand=200.0 cm, Regen=0.0 mm/h, Durchfluss=500.0 m3/s
 ```
 
 Ob die Abos die Messungen wirklich bekommen, kann erst mit dem Streaming in Punkt 5 geprüft werden.
+
+## 3. Warnstufen und Alarme
+
+### 3.1 Wiederverwendung der Logik aus GK7.1
+Die Warnstufen-Berechnung war schon im `StationService` aus GK7.1 vorhanden und erfüllt die Anforderungen. Sie wurde nicht verändert. REST und gRPC verwenden dieselben Methoden, dadurch gibt es keine doppelte Logik.
+
+### 3.2 Regeln
+Die Warnstufe einer Messung wird in `calculateWarningLevel()` berechnet:
+
+| Bedingung | Warnstufe |
+|---|---|
+| keine Messung oder Wasserstand < 0 | UNKNOWN |
+| Wasserstand >= kritischer Grenzwert | CRITICAL |
+| Wasserstand >= Warn-Grenzwert | WARNING |
+| sonst | NORMAL |
+
+Die Grenzwerte sind inklusive: Ein Wasserstand von genau 450 cm bei ST-001 ergibt bereits WARNING.
+
+| Station | Normal | Warnung ab | Kritisch ab |
+|---|---|---|---|
+| ST-001 Wien Reichsbrücke | 250 cm | 450 cm | 600 cm |
+| ST-002 Linz | 300 cm | 550 cm | 700 cm |
+| ST-003 Salzburg | 200 cm | 450 cm | 600 cm |
+| ST-004 Graz | 150 cm | 300 cm | 400 cm |
+
+### 3.3 Veraltete Messungen
+Die aktuelle (effektive) Warnstufe einer Station wird in `getCurrentWarningLevel()` bestimmt. Wenn die letzte Messung älter als 3 Simulationsintervalle ist (3 × 10 s = 30 s), gilt sie als veraltet und die Station bekommt die Warnstufe UNKNOWN.
+
+### 3.4 Alarme
+Ein Alarm ist die letzte Messung einer Station, deren effektive Warnstufe WARNING oder CRITICAL ist und die nicht veraltet ist (`getAlerts()`). Es kann nach Fluss und Warnstufe gefiltert werden.
+
+### 3.5 Welche Warnstufe wo verwendet wird
+- Filter `warningLevel` bei Stationen und Alarmen: aktuelle effektive Warnstufe der Station (inkl. Veraltet-Regel)
+- Filter `warningLevel` bei Messungen und beim Abo: die Warnstufe, die beim Speichern der Messung berechnet wurde
+
+### 3.6 Testbarkeit
+Für Tests wird keine steuerbare Uhr benötigt. Eine veraltete Messung kann im Test einfach mit einem alten Zeitstempel gespeichert werden (z.B. vor einer Stunde).
