@@ -279,3 +279,42 @@ Die Serveradresse kann mit `--server` geändert werden (Standard `localhost:9090
 - Jeder normale Aufruf hat eine Deadline von 5 Sekunden (`timeout=5`).
 - Das Abo hat eine Deadline von standardmäßig 120 Sekunden (`--dauer`), damit es nicht unendlich läuft.
 - Pro Programmaufruf wird
+
+## 8. Tests
+
+### 8.1 Aufbau
+Die gRPC-Tests sind in `src/test/java/com/example/floodmonitor/FloodMonitorGrpcTest.java`. Sie verwenden die generierten Stubs (blockierend und asynchron) und einen **In-Process-Server** (`InProcessServerBuilder`). Dieser läuft im selben Prozess ohne echten Netzwerk-Port, deshalb sind die Tests schnell und stören keinen laufenden Server.
+
+- Die Simulation ist ausgeschaltet (`simulation.enabled=false`), es gibt also keine zufälligen Daten.
+- Vor jedem Test werden alle Messungen gelöscht und feste Testmessungen gespeichert.
+- Als steuerbarer Simulator für das Streaming wird `subscriptionManager.publish()` direkt aufgerufen.
+- Eine steuerbare Uhr war nicht nötig: Für veraltete Messungen wird einfach ein Zeitstempel von vor einer Stunde verwendet.
+- Weil das Abo am Server in einem eigenen Thread angelegt wird, wartet der Test mit `waitFor()` kurz, bis das Abo wirklich registriert ist.
+
+### 8.2 Getestete Fälle
+
+| Anforderung | Test |
+|---|---|
+| alle Stationen | `listStations_liefertAlleStationen` |
+| isActive weggelassen vs. false | `listStations_isActiveWeggelassenIstNichtFalse` |
+| vorhandene Station | `getStation_vorhandeneStation` |
+| unbekannte Station → NOT_FOUND | `getStation_unbekannteStationGibtNotFound` |
+| neueste Messung | `getLatestMeasurement_liefertNeuesteMessung` |
+| keine Messung → NOT_FOUND | `getLatestMeasurement_ohneMessungGibtNotFound` |
+| Filter nach Zeitraum | `listMeasurements_filtertNachZeitraum` |
+| from nach to → INVALID_ARGUMENT | `listMeasurements_fromNachToGibtInvalidArgument` |
+| Default-Limit 100, Grenzen 1-1000 | `listMeasurements_defaultLimitUndGrenzen` |
+| leere Liste | `listMeasurements_leereListe` |
+| NORMAL/WARNING/CRITICAL mit Grenzwerten (449.9 / 450 / 599.9 / 600) | `warnstufen_mitGrenzwerten` |
+| Alarme nur WARNING/CRITICAL, Filter | `listAlerts_nurWarningUndCritical` |
+| veraltete Messung ist kein Alarm | `listAlerts_veralteteMessungIstKeinAlarm` |
+| mehrere gestreamte Messungen | `subscribe_liefertMehrereNeueMessungen` |
+| kein Replay alter Messungen | `subscribe_keineAltenMessungen` |
+| andere Stationen/Warnstufen ausgeschlossen | `subscribe_andereStationenUndWarnstufenWerdenAusgeschlossen` |
+| Abo nach Cancel entfernt | `subscribe_aboWirdNachCancelEntfernt` |
+| DEADLINE_EXCEEDED, Abo danach entfernt | `subscribe_deadlineExceeded` |
+| Abo auf unbekannte Station → NOT_FOUND, kein Abo angelegt | `subscribe_unbekannteStationGibtNotFound` |
+| Mapping behält Zeitstempel (Nanosekunden) und Enums | `mapper_behaeltZeitstempelUndEnums` |
+
+### 8.3 Ergebnis
+`.\gradlew.bat test` war erfolgreich: 14 REST-Tests aus GK7.1 und 20 neue gRPC-Tests, alle grün.
