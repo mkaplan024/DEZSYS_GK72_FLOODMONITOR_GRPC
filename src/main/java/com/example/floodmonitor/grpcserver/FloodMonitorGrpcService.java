@@ -50,7 +50,7 @@ public class FloodMonitorGrpcService extends FloodMonitorServiceGrpc.FloodMonito
 
             ListStationsResponse.Builder builder = ListStationsResponse.newBuilder();
             for (com.example.floodmonitor.model.Station station : stationService.getStations(river, isActive, level)) {
-                builder.addStations(GrpcMapper.toProto(station));
+                builder.addStations(toProtoWithWarningLevel(station));
             }
 
             responseObserver.onNext(builder.build());
@@ -64,7 +64,7 @@ public class FloodMonitorGrpcService extends FloodMonitorServiceGrpc.FloodMonito
     public void getStation(GetStationRequest request, StreamObserver<Station> responseObserver) {
         try {
             String stationId = requireStationId(request.getStationId());
-            Station station = GrpcMapper.toProto(stationService.getStation(stationId));
+            Station station = toProtoWithWarningLevel(stationService.getStation(stationId));
 
             responseObserver.onNext(station);
             responseObserver.onCompleted();
@@ -210,5 +210,12 @@ public class FloodMonitorGrpcService extends FloodMonitorServiceGrpc.FloodMonito
             throw new IllegalArgumentException("station_id fehlt");
         }
         return stationId;
+    }
+
+    // Station inkl. aktueller Warnstufe (neues Feld current_warning_level)
+    private Station toProtoWithWarningLevel(com.example.floodmonitor.model.Station station) {
+        return GrpcMapper.toProto(station).toBuilder()
+                .setCurrentWarningLevel(GrpcMapper.toProto(stationService.getCurrentWarningLevel(station)))
+                .build();
     }
 }

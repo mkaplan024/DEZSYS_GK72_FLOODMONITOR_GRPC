@@ -41,6 +41,9 @@ message Station {
   double critical_water_level = 7; // in cm, ab hier CRITICAL
   bool is_active = 8;
   StationStatus status = 9;
+  // NEU (rückwärtskompatibel): aktuelle Warnstufe der Station.
+  // Neue Feldnummer 10, alte Clients kennen das Feld nicht und ignorieren es.
+  WarningLevel current_warning_level = 10;
 }
 
 message Measurement {

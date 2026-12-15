@@ -55,7 +55,8 @@ def to_timestamp(text):
 
 def print_station(s):
     aktiv = "ja" if s.is_active else "nein"
-    print(f"{s.id}  {s.name:<25} {s.river:<8} aktiv={aktiv:<4} status={status_name(s.status)}")
+    print(f"{s.id}  {s.name:<25} {s.river:<8} aktiv={aktiv:<4} status={status_name(s.status):<8} "
+          f"warnstufe={level_name(s.current_warning_level)}")
 
 
 def print_measurement(m):

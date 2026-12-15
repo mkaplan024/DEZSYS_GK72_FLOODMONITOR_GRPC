@@ -318,3 +318,47 @@ Die gRPC-Tests sind in `src/test/java/com/example/floodmonitor/FloodMonitorGrpcT
 
 ### 8.3 Ergebnis
 `.\gradlew.bat test` war erfolgreich: 14 REST-Tests aus GK7.1 und 20 neue gRPC-Tests, alle grün.
+
+## 9. Rückwärtskompatible Vertragsänderung
+
+### 9.1 Änderung
+In der Message `Station` wurde ein neues Feld hinzugefügt:
+
+```proto
+WarningLevel current_warning_level = 10;
+```
+
+Der Server füllt es mit der aktuellen effektiven Warnstufe der Station (`getCurrentWarningLevel()`, inkl. Veraltet-Regel).
+
+### 9.2 Warum das kompatibel ist
+- Es wurde nur ein Feld **hinzugefügt**, mit einer **neuen Feldnummer** (10).
+- Keine bestehende Feldnummer, kein Typ und kein Name wurde geändert oder gelöscht.
+- Alte Clients kennen Feld 10 nicht und überspringen es einfach.
+- Neue Clients, die mit einem alten Server sprechen, bekommen den Standardwert 0, also `WARNING_LEVEL_UNSPECIFIED`.
+
+Nicht kompatibel wären zum Beispiel: eine Feldnummer ändern oder wiederverwenden, den Typ eines Feldes ändern oder ein Feld löschen, ohne die Nummer mit `reserved` zu sperren.
+
+### 9.3 Test
+
+**Alter Client (Python-Code noch nicht neu erzeugt) mit neuem Server:** funktioniert ohne Fehler, das neue Feld wird ignoriert.
+```
+ST-001  Wien Reichsbrücke         Donau    aktiv=ja   status=ONLINE
+ST-002  Linz                      Donau    aktiv=ja   status=ONLINE
+ST-003  Salzburg                  Salzach  aktiv=ja   status=ONLINE
+ST-004  Graz                      Mur      aktiv=nein status=OFFLINE
+```
+
+**Neuer Client mit altem Server:** Das ist ungeplant passiert, weil `FloodMonitorGrpcService.java` noch nicht ersetzt war. Der Client stürzt nicht ab, er bekommt nur den Standardwert:
+```
+ST-001  Wien Reichsbrücke         Donau    aktiv=ja   status=ONLINE   warnstufe=UNSPECIFIED
+...
+```
+
+**Neuer Client mit neuem Server:**
+```
+ST-001  Wien Reichsbrücke         Donau    aktiv=ja   status=ONLINE   warnstufe=NORMAL
+ST-002  Linz                      Donau    aktiv=ja   status=ONLINE   warnstufe=NORMAL
+ST-003  Salzburg                  Salzach  aktiv=ja   status=ONLINE   warnstufe=NORMAL
+ST-004  Graz                      Mur      aktiv=nein status=OFFLINE  warnstufe=UNKNOWN
+```
+ST-004 hat UNKNOWN, weil die Station offline ist und keine Messungen hat.
