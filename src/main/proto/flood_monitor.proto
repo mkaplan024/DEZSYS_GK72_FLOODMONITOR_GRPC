@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package floodmonitor.v1;
+
+option java_package = "com.example.floodmonitor.grpc";
+option java_multiple_files = true;
+
+// Warnstufe für die Übertragung (getrennt von der Java-Enum im model-Package)
+enum WarningLevel {
+  WARNING_LEVEL_UNSPECIFIED = 0;
+  WARNING_LEVEL_NORMAL = 1;
+  WARNING_LEVEL_WARNING = 2;
+  WARNING_LEVEL_CRITICAL = 3;
+  WARNING_LEVEL_UNKNOWN = 4;
+}
+
+// Status der Station für die Übertragung
+enum StationStatus {
+  STATION_STATUS_UNSPECIFIED = 0;
+  STATION_STATUS_ONLINE = 1;
+  STATION_STATUS_MAINTENANCE = 2;
+  STATION_STATUS_OFFLINE = 3;
+}
