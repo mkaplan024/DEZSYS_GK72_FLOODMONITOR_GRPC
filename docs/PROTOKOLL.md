@@ -198,4 +198,63 @@ Problem: Die Klassen `Station`, `Measurement`, `Location`, `WarningLevel` und `S
 Alle Fehler werden an einer Stelle in gRPC-Statuscodes umgewandelt:
 
 | Exception | gRPC-Status |
--
+
+### 5.3 gRPC-Service (FloodMonitorGrpcService)
+Die Klasse `grpcserver/FloodMonitorGrpcService` erbt von der generierten Basisklasse `FloodMonitorServiceGrpc.FloodMonitorServiceImplBase`. Jede Methode macht dasselbe:
+
+1. Request lesen und prüfen
+2. dieselbe Methode im `StationService` aufrufen, die auch REST verwendet
+3. Ergebnis mit dem `GrpcMapper` umwandeln und mit `onNext()` + `onCompleted()` senden
+4. bei einer Exception genau einmal `onError()` mit dem Status vom `GrpcErrorMapper`
+
+Presence wird so ausgewertet:
+- `hasIsActive()`: nur dann wird nach aktiv/inaktiv gefiltert
+- `hasLimit()`: nicht gesetzt ergibt 100 (gleich wie REST)
+- `hasFromTime()` / `hasToTime()`: nur dann wird der Zeitraum eingeschränkt
+- leerer String bei `river` und `WARNING_LEVEL_UNSPECIFIED` bedeuten „kein Filter“
+- fehlende `station_id` ergibt INVALID_ARGUMENT
+
+Unterschied zu REST: Wenn eine Station noch keine Messung hat, liefert REST `204 No Content`. gRPC hat dafür keinen eigenen Status, deshalb kommt `NOT_FOUND` mit dem Text „Station ... hat noch keine Messung“.
+
+Bei `ListAlerts` ist als Filter nur WARNING oder CRITICAL erlaubt, sonst INVALID_ARGUMENT.
+
+### 5.4 Server-Streaming (SubscribeMeasurements)
+Ablauf:
+1. **Zuerst prüfen**: `station_id` vorhanden, Station existiert, Warnstufe gültig. Bei einem Fehler kommt sofort `onError()` und es wird gar kein Abo angelegt.
+2. **Anmelden** beim `SubscriptionManager`. Ab jetzt landen neue Messungen in der eigenen Warteschlange (kein Replay alter Messungen).
+3. **Cancel-Handler** setzen: Wenn der Client abbricht oder seine Deadline abläuft, wird das Abo sofort abgemeldet.
+4. **Eigener Sende-Thread**: Er holt alle 500 ms Messungen aus der Warteschlange und sendet sie mit `onNext()`.
+
+Regeln, die damit eingehalten werden:
+- Nur der Sende-Thread benutzt den Observer, deshalb gibt es keine gleichzeitigen Aufrufe (serialisierter Zugriff).
+- Vor jedem `onNext()` wird `isCancelled()` geprüft.
+- Ist die Warteschlange übergelaufen (Client zu langsam), wird einmal `onError(RESOURCE_EXHAUSTED)` gesendet und die Schleife sofort verlassen. Danach wird nichts mehr gesendet.
+- `onCompleted()` wird beim Abo nie aufgerufen, weil der Stream endlos ist. Er endet nur durch Abbruch, Deadline, Fehler oder Herunterfahren des Servers. So gibt es nie `onCompleted()` und `onError()` zusammen.
+- Im `finally` wird das Abo in jedem Fall abgemeldet, damit keine toten Abos übrig bleiben.
+
+### 5.5 Registrierung und Herunterfahren
+In `GrpcServer` wird der Service mit `.addService(floodMonitorGrpcService)` registriert. Beim Beenden wird zuerst `shutdown()` aufgerufen. Da laufende Streams nie von selbst enden, wird nach 3 Sekunden `shutdownNow()` aufgerufen, das alle offenen Aufrufe abbricht.
+
+### 5.6 Problem: UNIMPLEMENTED
+Beim ersten Test kam dieser Fehler:
+
+```
+status = StatusCode.UNIMPLEMENTED
+details = "Method not found: floodmonitor.v1.FloodMonitorService/ListStations"
+```
+
+Ursache: Die neue Klasse `FloodMonitorGrpcService` war angelegt, aber `GrpcServer.java` war noch die alte Version ohne `.addService(...)`. Der Server lief also, kannte aber keine Methoden. Nach dem Ersetzen von `GrpcServer.java` und `.\gradlew.bat clean bootRun` hat es funktioniert.
+
+### 5.7 Test
+Schnelltest mit Python (der richtige Client folgt in Punkt 6):
+
+```
+['ST-001', 'ST-002', 'ST-003', 'ST-004']
+```
+
+Unbekannte Station:
+
+```
+status = StatusCode.NOT_FOUND
+details = "Station ST-999 wurde nicht gefunden"
+```-
