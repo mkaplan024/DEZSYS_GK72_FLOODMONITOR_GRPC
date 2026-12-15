@@ -257,4 +257,25 @@ Unbekannte Station:
 ```
 status = StatusCode.NOT_FOUND
 details = "Station ST-999 wurde nicht gefunden"
-```-
+```
+
+## 6. Python-CLI-Client
+
+### 6.1 Aufbau
+Der Client ist `client/flood_client.py`. Er verwendet den mit `generate.bat` erzeugten Python-Code und `argparse` für die Befehle:
+
+| Befehl | gRPC-Methode | Stub |
+|---|---|---|
+| `stations [--river] [--active true/false] [--level]` | ListStations | blockierend |
+| `station ID` | GetStation | blockierend |
+| `latest ID` | GetLatestMeasurement | blockierend |
+| `history ID [--from] [--to] [--limit] [--level]` | ListMeasurements | blockierend |
+| `alerts [--river] [--level]` | ListAlerts | blockierend |
+| `subscribe ID [--level] [--count] [--dauer]` | SubscribeMeasurements | asynchron (`grpc.aio`) |
+
+Die Serveradresse kann mit `--server` geändert werden (Standard `localhost:9090`).
+
+### 6.2 Deadlines, Channels und Fehler
+- Jeder normale Aufruf hat eine Deadline von 5 Sekunden (`timeout=5`).
+- Das Abo hat eine Deadline von standardmäßig 120 Sekunden (`--dauer`), damit es nicht unendlich läuft.
+- Pro Programmaufruf wird
