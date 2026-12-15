@@ -24,7 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.xpath;
 
 // Simulation ist ausgeschaltet, damit die Tests immer gleich ablaufen
-@SpringBootTest(properties = "simulation.enabled=false")
+@SpringBootTest(properties = {"simulation.enabled=false", "grpc.port=0"})
 @AutoConfigureMockMvc
 public class FloodMonitorApiTest {
 
