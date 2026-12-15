@@ -59,3 +59,26 @@ Tomcat started on port 8080 (http)
 ```
 
 **Problem:** Umlaute in `System.out.println` wurden in PowerShell falsch angezeigt („lõuft“). Deshalb schreibe ich in Konsolenausgaben „ae“ statt „ä“.
+
+### 1.4 Python-Client vorbereiten
+
+Der Python-Client liegt im Ordner `client`. Benötigt werden die Pakete `grpcio` und `grpcio-tools` (`client/requirements.txt`):
+
+```
+python -m pip install -r client/requirements.txt
+```
+
+Das Skript `client/generate.bat` erzeugt aus derselben Datei `flood_monitor.proto` wie bei Java die Python-Dateien `flood_monitor_pb2.py` (Nachrichten und Enums) und `flood_monitor_pb2_grpc.py` (Stubs):
+
+```
+.\client\generate.bat
+```
+
+Die erzeugten Dateien stehen in der `.gitignore`, weil man sie jederzeit neu erzeugen kann. Test, ob Python die erzeugten Klassen lesen kann:
+
+```
+python -c "import flood_monitor_pb2; print(flood_monitor_pb2.WARNING_LEVEL_CRITICAL)"
+3
+```
+
+**Problem:** Der gRPC-Server ist nach dem Verschieben der Klasse `GrpcServer` nicht mehr gestartet. Die Klasse lag zuerst im falschen Ordner (`src/main/java/grpcserver`). Nach dem Verschieben in `com.example.floodmonitor.grpcserver` musste ich prüfen, dass auch die `package`-Zeile stimmt, sonst findet Spring die Klasse nicht.

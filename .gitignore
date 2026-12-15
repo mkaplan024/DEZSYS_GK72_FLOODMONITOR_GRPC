@@ -2,3 +2,6 @@
 *.iml
 .gradle/
 build/
+client/*_pb2.py
+client/*_pb2_grpc.py
+__pycache__/
